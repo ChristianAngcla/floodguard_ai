@@ -1,0 +1,426 @@
+import 'package:flutter/material.dart';
+import '../services/flood_api_service.dart';
+import '../services/auth_service.dart';
+
+class MultistepReportSheet extends StatefulWidget {
+  final bool isTaglish;
+  final bool isDarkMode;
+  final VoidCallback onSuccess;
+  final VoidCallback onSafe;
+  final VoidCallback onUnsafe;
+
+  const MultistepReportSheet({
+    super.key,
+    required this.isTaglish,
+    required this.isDarkMode,
+    required this.onSuccess,
+    required this.onSafe,
+    required this.onUnsafe,
+  });
+
+  @override
+  State<MultistepReportSheet> createState() => _MultistepReportSheetState();
+}
+
+class _MultistepReportSheetState extends State<MultistepReportSheet> {
+  final PageController _pageController = PageController();
+  int _currentStep = 0;
+  final int _totalSteps = 4;
+
+  // Form Data
+  String? _selectedBarangay;
+  final TextEditingController _streetCtrl = TextEditingController();
+  bool? _isRaining;
+  String? _floodLevel;
+  bool? _isSafe;
+  bool _isSubmitting = false;
+
+  // Theme Colors
+  Color get bgColor => widget.isDarkMode ? const Color(0xFF1A2B3C) : Colors.white;
+  Color get textColor => widget.isDarkMode ? Colors.white : const Color(0xFF1A2B3C);
+  Color get subTextColor => widget.isDarkMode ? Colors.white70 : Colors.grey[600]!;
+  Color get cardColor => widget.isDarkMode ? const Color(0xFF253B50) : const Color(0xFFF8F9FA);
+  Color get accentColor => const Color(0xFF3784DF);
+
+  final List<String> _marikinaBarangays = [
+    "Barangka", "Calumpang", "Concepcion Dos", "Concepcion Uno",
+    "Fortune", "Industrial Valley", "Jesus De La Pena", "Malanday",
+    "Marikina Heights", "Nangka", "Parang", "San Roque",
+    "Santa Elena", "Santo Nino", "Tanong", "Tumana"
+  ];
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    _streetCtrl.dispose();
+    super.dispose();
+  }
+
+  void _nextStep() {
+    // Validation
+    if (_currentStep == 0 && _selectedBarangay == null) {
+      _showError(widget.isTaglish ? "Pakipili ang iyong Barangay" : "Please select a Barangay");
+      return;
+    }
+    if (_currentStep == 1 && (_isRaining == null || _floodLevel == null)) {
+      _showError(widget.isTaglish ? "Pakisagot ang lahat ng tanong" : "Please answer all questions");
+      return;
+    }
+    if (_currentStep == 2 && _isSafe == null) {
+      _showError(widget.isTaglish ? "Pakisabi kung ikaw ay ligtas" : "Please indicate if you are safe");
+      return;
+    }
+
+    if (_currentStep < _totalSteps - 1) {
+      FocusScope.of(context).unfocus();
+      _pageController.nextPage(
+          duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+      setState(() => _currentStep++);
+    }
+  }
+
+  void _prevStep() {
+    if (_currentStep > 0) {
+      FocusScope.of(context).unfocus();
+      _pageController.previousPage(
+          duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+      setState(() => _currentStep--);
+    } else {
+      Navigator.pop(context);
+    }
+  }
+
+  void _showError(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: Colors.redAccent,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _submitReport() async {
+    setState(() => _isSubmitting = true);
+    final user = AuthService().currentUser;
+    final uid = user?.uid ?? "anonymous";
+    final location = "${_streetCtrl.text.trim()}, $_selectedBarangay";
+
+    final success = await FloodApiService.submitFloodReport(
+      location: location,
+      isRaining: _isRaining ?? false,
+      isSafe: _isSafe ?? true,
+      uid: uid,
+    );
+
+    if (mounted) {
+      setState(() => _isSubmitting = false);
+      Navigator.pop(context); // Close the sheet
+      if (success) {
+        widget.onSuccess();
+        if (_isSafe == false) {
+          widget.onUnsafe();
+        } else {
+          widget.onSafe();
+        }
+      } else {
+        _showError(widget.isTaglish
+            ? "Nabigo ang pagpapadala ng ulat. Subukan muli."
+            : "Failed to submit report. Please try again.");
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.88,
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: SafeArea(
+        child: Column(
+          children: [
+            const SizedBox(height: 12),
+            // Drag Handle
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[400],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 16),
+            
+            // Progress Indicator
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Row(
+                children: List.generate(_totalSteps, (index) {
+                  final isActive = _currentStep >= index;
+                  return Expanded(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 300),
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: isActive
+                            ? accentColor
+                            : (widget.isDarkMode ? Colors.white24 : Colors.grey[300]),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Page Content
+            Expanded(
+              child: PageView(
+                controller: _pageController,
+                physics: const NeverScrollableScrollPhysics(), // Disable swipe
+                children: [
+                  _buildStep0Location(),
+                  _buildStep1Situation(),
+                  _buildStep2Safety(),
+                  _buildStep3Summary(),
+                ],
+              ),
+            ),
+
+            // Bottom Controls
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: bgColor,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    offset: const Offset(0, -4),
+                    blurRadius: 16,
+                  )
+                ],
+              ),
+              child: Row(
+                children: [
+                  if (_currentStep > 0) ...[
+                    TextButton(
+                      onPressed: _prevStep,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                      ),
+                      child: Text(
+                        widget.isTaglish ? "Bumalik" : "Back",
+                        style: TextStyle(color: subTextColor, fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                  ],
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: _isSubmitting ? null : (_currentStep == _totalSteps - 1 ? _submitReport : _nextStep),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _currentStep == _totalSteps - 1 ? const Color(0xFFE53935) : accentColor,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        elevation: 0,
+                      ),
+                      child: _isSubmitting
+                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                          : Text(
+                              _currentStep == _totalSteps - 1 
+                                  ? (widget.isTaglish ? "I-submit" : "Submit Report")
+                                  : (widget.isTaglish ? "Susunod" : "Next"),
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          ],
+        ),
+      ),
+    );
+  }
+
+  // --- STEPS ---
+
+  Widget _buildStep0Location() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.isTaglish ? "Lokasyon ng Baha" : "Report Location", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: textColor)),
+          const SizedBox(height: 8),
+          Text(widget.isTaglish ? "Saan nagaganap ang pagbaha?" : "Where is the incident happening?", style: TextStyle(fontSize: 14, color: subTextColor)),
+          const SizedBox(height: 32),
+          DropdownButtonFormField<String>(
+            value: _selectedBarangay,
+            dropdownColor: bgColor,
+            style: TextStyle(color: textColor, fontSize: 16),
+            decoration: _inputDecoration(widget.isTaglish ? "Pumili ng Barangay" : "Select Barangay", Icons.map_outlined),
+            items: _marikinaBarangays.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+            onChanged: (val) => setState(() => _selectedBarangay = val),
+          ),
+          const SizedBox(height: 20),
+          TextField(
+            controller: _streetCtrl,
+            style: TextStyle(color: textColor),
+            decoration: _inputDecoration(widget.isTaglish ? "Kalye o Landmark (Opsyonal)" : "Street or Landmark (Optional)", Icons.streetview_rounded),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStep1Situation() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.isTaglish ? "Kasalukuyang Sitwasyon" : "Current Situation", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: textColor)),
+          const SizedBox(height: 32),
+          Text(widget.isTaglish ? "Umuulan ba ngayon?" : "Is it currently raining?", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: textColor)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _buildSelectionCard(widget.isTaglish ? "Oo" : "Yes", Icons.water_drop_outlined, _isRaining == true, () => setState(() => _isRaining = true))),
+              const SizedBox(width: 12),
+              Expanded(child: _buildSelectionCard(widget.isTaglish ? "Hindi" : "No", Icons.cloud_off_rounded, _isRaining == false, () => setState(() => _isRaining = false))),
+            ],
+          ),
+          const SizedBox(height: 32),
+          Text(widget.isTaglish ? "Gaano kataas ang baha?" : "Estimated Flood Level", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: textColor)),
+          const SizedBox(height: 12),
+          _buildSelectionCard(widget.isTaglish ? "Walang Baha" : "No Flood", Icons.do_not_disturb_alt_rounded, _floodLevel == "None", () => setState(() => _floodLevel = "None")),
+          const SizedBox(height: 8),
+          _buildSelectionCard(widget.isTaglish ? "Hanggang Bukong-bukong" : "Ankle Deep", Icons.waves_rounded, _floodLevel == "Ankle", () => setState(() => _floodLevel = "Ankle")),
+          const SizedBox(height: 8),
+          _buildSelectionCard(widget.isTaglish ? "Hanggang Tuhod" : "Knee Deep", Icons.waves_rounded, _floodLevel == "Knee", () => setState(() => _floodLevel = "Knee")),
+          const SizedBox(height: 8),
+          _buildSelectionCard(widget.isTaglish ? "Hanggang Baywang o Higit pa" : "Waist Deep or Higher", Icons.warning_amber_rounded, _floodLevel == "Waist+", () => setState(() => _floodLevel = "Waist+"), activeColor: Colors.orange),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStep2Safety() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.isTaglish ? "Iyong Kaligtasan" : "Your Safety", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: textColor)),
+          const SizedBox(height: 8),
+          Text(widget.isTaglish ? "Kailangan namin malaman kung ligtas ka." : "Help us ensure you're out of danger.", style: TextStyle(fontSize: 14, color: subTextColor)),
+          const SizedBox(height: 32),
+          Text(widget.isTaglish ? "Nasa ligtas ka bang lugar ngayon?" : "Are you currently in a safe location?", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: textColor)),
+          const SizedBox(height: 16),
+          _buildSelectionCard(widget.isTaglish ? "Oo, ligtas ako" : "Yes, I am safe", Icons.health_and_safety_rounded, _isSafe == true, () => setState(() => _isSafe = true), activeColor: Colors.green),
+          const SizedBox(height: 12),
+          _buildSelectionCard(widget.isTaglish ? "Hindi, kailangan ko ng tulong" : "No, I need assistance", Icons.emergency_share_rounded, _isSafe == false, () => setState(() => _isSafe = false), activeColor: const Color(0xFFE53935)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStep3Summary() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.isTaglish ? "Buod ng Ulat" : "Report Summary", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: textColor)),
+          const SizedBox(height: 8),
+          Text(widget.isTaglish ? "Paki-check kung tama ang mga detalye." : "Please review your report before submitting.", style: TextStyle(fontSize: 14, color: subTextColor)),
+          const SizedBox(height: 24),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: cardColor,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: widget.isDarkMode ? Colors.white10 : Colors.grey[200]!),
+            ),
+            child: Column(
+              children: [
+                _buildSummaryRow(Icons.location_on_outlined, widget.isTaglish ? "Lokasyon" : "Location", "${_streetCtrl.text.isNotEmpty ? '${_streetCtrl.text}, ' : ''}${_selectedBarangay ?? ''}"),
+                const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1)),
+                _buildSummaryRow(Icons.water_drop_outlined, widget.isTaglish ? "Umuulan" : "Raining", _isRaining == true ? "Yes" : "No"),
+                const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1)),
+                _buildSummaryRow(Icons.waves_rounded, widget.isTaglish ? "Baha" : "Flood Level", _floodLevel ?? ""),
+                const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1)),
+                _buildSummaryRow(Icons.health_and_safety_outlined, widget.isTaglish ? "Ligtas" : "Safety", _isSafe == true ? "Safe" : "Needs Assistance", valueColor: _isSafe == true ? Colors.green : Colors.red),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, color: Colors.orange, size: 20),
+              const SizedBox(width: 12),
+              Expanded(child: Text(widget.isTaglish ? "Sigurado ka bang gusto mo ipasa ang ulat na ito?" : "Are you sure you want to submit this report?", style: TextStyle(color: subTextColor, fontSize: 13, fontWeight: FontWeight.w600))),
+            ],
+          )
+        ],
+      ),
+    );
+  }
+
+  // --- UTILS ---
+
+  InputDecoration _inputDecoration(String label, IconData icon) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: TextStyle(color: subTextColor),
+      prefixIcon: Icon(icon, color: accentColor),
+      filled: true,
+      fillColor: cardColor,
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: widget.isDarkMode ? Colors.white10 : Colors.transparent)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: accentColor, width: 2)),
+    );
+  }
+
+  Widget _buildSelectionCard(String label, IconData icon, bool isSelected, VoidCallback onTap, {Color? activeColor}) {
+    final color = activeColor ?? accentColor;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+        decoration: BoxDecoration(
+          color: isSelected ? color.withOpacity(0.12) : cardColor,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: isSelected ? color : (widget.isDarkMode ? Colors.white10 : Colors.transparent), width: 2),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: isSelected ? color : subTextColor),
+            const SizedBox(width: 16),
+            Expanded(child: Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: isSelected ? color : textColor, fontSize: 15))),
+            if (isSelected) Icon(Icons.check_circle_rounded, color: color)
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummaryRow(IconData icon, String label, String value, {Color? valueColor}) {
+    return Row(
+      children: [
+        Icon(icon, size: 20, color: subTextColor),
+        const SizedBox(width: 12),
+        Text(label, style: TextStyle(color: subTextColor, fontSize: 14)),
+        const Spacer(),
+        Text(value, style: TextStyle(color: valueColor ?? textColor, fontWeight: FontWeight.bold, fontSize: 15)),
+      ],
+    );
+  }
+}
