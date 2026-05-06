@@ -1,142 +1,342 @@
 import 'package:flutter/material.dart';
+import '../services/flood_api_service.dart';
 
-class BarangayDetailsSheet extends StatelessWidget {
+/// Live Risk Assessment bottom sheet matching the new design.
+/// Shows: barangay dropdown, projected peak with alarm gauge,
+/// and a 24-hour horizontally-scrollable timeline.
+class BarangayDetailsSheet extends StatefulWidget {
   final String barangayName;
-  final int riskLevel;
-  final double rainfall;
-  final double waterLevel;
-  final double maxWaterLevel;
-  final double montalbanWaterLevel;
-  final double sanMateoWaterLevel;
   final bool isTaglish;
   final bool isDarkMode;
 
   const BarangayDetailsSheet({
     super.key,
     required this.barangayName,
-    required this.riskLevel,
-    required this.rainfall,
-    required this.waterLevel,
-    required this.maxWaterLevel,
-    this.montalbanWaterLevel = 0.0,
-    this.sanMateoWaterLevel = 0.0,
     required this.isTaglish,
     required this.isDarkMode,
   });
 
   @override
+  State<BarangayDetailsSheet> createState() => _BarangayDetailsSheetState();
+}
+
+class _BarangayDetailsSheetState extends State<BarangayDetailsSheet> {
+  late String _selectedBarangay;
+
+  // Alarm thresholds (user spec)
+  static const double _greenMax = 15.0;
+  static const double _yellowMax = 16.0;
+  static const double _orangeMax = 18.0;
+
+  // Gauge range
+  static const double _gaugeMin = 0.0;
+  static const double _gaugeMax = 20.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedBarangay = widget.barangayName;
+  }
+
+  // ── Alarm helpers ──────────────────────────────────────────────
+
+  static Color alarmColor(double level) {
+    if (level >= _orangeMax) return const Color(0xFFD32F2F); // Red
+    if (level >= _yellowMax) return const Color(0xFFFF9800); // Orange
+    if (level >= _greenMax) return const Color(0xFFFBC02D); // Yellow
+    return const Color(0xFF4CAF50); // Green
+  }
+
+  static String alarmLabel(double level) {
+    if (level >= _orangeMax) return 'FORCE EVACUATION';
+    if (level >= _yellowMax) return 'PREPARE TO EVACUATE';
+    if (level >= _greenMax) return 'ALERT';
+    return 'NORMAL — SAFE';
+  }
+
+  static String alarmShortLabel(double level) {
+    if (level >= _orangeMax) return 'EVACUATE';
+    if (level >= _yellowMax) return 'PREPARE';
+    if (level >= _greenMax) return 'ALERT';
+    return 'NORMAL';
+  }
+
+  // ── Data helpers ───────────────────────────────────────────────
+
+  String get _sensorKey =>
+      FloodApiService.barangayToSensor[_selectedBarangay] ?? 'sto_nino';
+
+  String get _sensorDisplayName =>
+      FloodApiService.sensorDisplayNames[_sensorKey] ?? 'Unknown River';
+
+  Map<String, dynamic>? get _riverData {
+    final full = FloodApiService.getFullPredictionData();
+    if (full == null) return null;
+    final rivers = full['prediction']?['rivers'] as Map<String, dynamic>?;
+    return rivers?[_sensorKey] as Map<String, dynamic>?;
+  }
+
+  List<dynamic>? get _timeline {
+    final full = FloodApiService.getFullPredictionData();
+    if (full == null) return null;
+    return full['prediction']?['timeline'] as List<dynamic>?;
+  }
+
+  double get _currentWaterLevel {
+    final full = FloodApiService.getFullPredictionData();
+    if (full == null) return 0.0;
+    final sensors = full['live_sensors'] as Map<String, dynamic>?;
+    return (sensors?[_sensorKey] ?? 0.0).toDouble();
+  }
+
+  double get _peakLevel {
+    final insights = _riverData?['time_series_insights'];
+    if (insights == null) return _currentWaterLevel;
+    return (insights['peak_predicted_level'] ?? _currentWaterLevel).toDouble();
+  }
+
+  String get _peakTime {
+    final insights = _riverData?['time_series_insights'];
+    if (insights == null) return '--';
+    return insights['peak_expected_time']?.toString() ?? '--';
+  }
+
+  String get _peakTimeShort {
+    // Extracts time portion: "May 06, 12 PM" → "12 PM"
+    final full = _peakTime;
+    final parts = full.split(', ');
+    if (parts.length >= 2) return parts.last;
+    return full;
+  }
+
+  // ── Build ──────────────────────────────────────────────────────
+
+  @override
   Widget build(BuildContext context) {
-    // Determine status based on risk
-    final textColor = isDarkMode ? Colors.white : Colors.black87;
-    final subTextColor = isDarkMode ? Colors.white70 : Colors.grey[600];
-    final cardColor = isDarkMode ? const Color(0xFF253B50) : Colors.white;
-    final borderColor =
-        isDarkMode ? Colors.white10 : Colors.grey.withOpacity(0.15);
-    final dividerColor = isDarkMode ? Colors.grey[600] : Colors.grey[300];
-    final backgroundColor = isDarkMode ? const Color(0xFF1A2B3C) : Colors.white;
+    final bg = widget.isDarkMode ? const Color(0xFF1A2B3C) : Colors.white;
+    final textColor = widget.isDarkMode ? Colors.white : Colors.black87;
+    final subColor = widget.isDarkMode ? Colors.white54 : Colors.grey[600];
 
-    String statusTitle;
-    String statusDesc;
-    Color statusColor;
-    IconData statusIcon;
-
-    if (riskLevel < 30) {
-      statusTitle = isTaglish ? "Ligtas" : "Low Risk";
-      statusDesc =
-          isTaglish ? "Normal ang kondisyon." : "Conditions are normal.";
-      statusColor = const Color(0xFF4CAF50);
-      statusIcon = Icons.check_circle_rounded;
-    } else if (riskLevel < 70) {
-      statusTitle = isTaglish ? "Mag-ingat" : "Moderate Risk";
-      statusDesc =
-          isTaglish ? "Maging alerto sa pagbabago." : "Stay alert for updates.";
-      statusColor = const Color(0xFFFF9800);
-      statusIcon = Icons.warning_rounded;
-    } else {
-      statusTitle = isTaglish ? "Mapanganib" : "High Risk";
-      statusDesc =
-          isTaglish ? "Maghanda sa paglikas." : "Prepare for evacuation.";
-      statusColor = const Color(0xFFE53935);
-      statusIcon = Icons.error_rounded;
-    }
+    final allBarangays = FloodApiService.barangayToSensor.keys.toList()..sort();
 
     return Container(
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: bg,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Drag Handle
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 24),
-                  decoration: BoxDecoration(
-                    color: dividerColor,
-                    borderRadius: BorderRadius.circular(2),
+        padding:
+            const EdgeInsets.only(top: 12, bottom: 32, left: 20, right: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // ── Drag handle ──
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 20),
+                decoration: BoxDecoration(
+                  color:
+                      widget.isDarkMode ? Colors.grey[600] : Colors.grey[300],
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+
+            // ── Title ──
+            Text(
+              widget.isTaglish
+                  ? 'Live na Pagsusuri ng Panganib'
+                  : 'Live Risk Assessment',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+                color: textColor,
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // ── Barangay Dropdown ──
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: widget.isDarkMode
+                    ? const Color(0xFF253B50)
+                    : Colors.grey[50],
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color:
+                      widget.isDarkMode ? Colors.white12 : Colors.grey.shade300,
+                ),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  value: _selectedBarangay,
+                  dropdownColor: widget.isDarkMode
+                      ? const Color(0xFF253B50)
+                      : Colors.white,
+                  icon:
+                      Icon(Icons.keyboard_arrow_down_rounded, color: subColor),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: textColor,
+                  ),
+                  items: allBarangays
+                      .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+                      .toList(),
+                  onChanged: (val) {
+                    if (val != null) setState(() => _selectedBarangay = val);
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // ── Forecast header row ──
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  widget.isTaglish
+                      ? 'Pagtataya para sa $_selectedBarangay'
+                      : 'Forecast for $_selectedBarangay',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+                Text(
+                  'Sensor: $_sensorDisplayName',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: subColor,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // ── Forecast card ──
+            _buildForecastCard(textColor, subColor),
+            const SizedBox(height: 28),
+
+            // ── 24-Hour Timeline ──
+            Text(
+              widget.isTaglish
+                  ? '24-Oras na Inaasahang Timeline'
+                  : '24-Hour Projected Timeline',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: textColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _buildTimeline(textColor, subColor),
+            const SizedBox(height: 28),
+
+            // ── Close button ──
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: widget.isDarkMode
+                      ? const Color(0xFF3784DF).withOpacity(0.2)
+                      : const Color(0xFFF4F9FF),
+                  foregroundColor: const Color(0xFF3784DF),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                        color: const Color(0xFF3784DF).withOpacity(0.3)),
+                  ),
+                  elevation: 0,
+                ),
+                onPressed: () => Navigator.pop(context),
+                child: Text(
+                  widget.isTaglish ? 'Isara' : 'Close',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
                   ),
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-              // Header
-              Text(
-                barangayName,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF3784DF),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                isTaglish
-                    ? "Kasalukuyang lagay ng panahon at baha"
-                    : "Current weather and flood status",
-                style: TextStyle(
-                  fontSize: 14,
-                  color: subTextColor,
-                ),
-              ),
+  // ── Forecast Card ──────────────────────────────────────────────
 
-              const SizedBox(height: 20),
+  Widget _buildForecastCard(Color textColor, Color? subColor) {
+    final peak = _peakLevel;
+    final color = alarmColor(peak);
+    final label = alarmLabel(peak);
 
-              // Status Card
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: statusColor.withOpacity(isDarkMode ? 0.2 : 0.1),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                      color: statusColor.withOpacity(isDarkMode ? 0.5 : 0.3)),
-                ),
-                child: Row(
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: widget.isDarkMode ? const Color(0xFF253B50) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: widget.isDarkMode ? Colors.white10 : Colors.grey.shade200,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.06),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Peak + Status badge row ──
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Left: projected peak
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(statusIcon, color: statusColor, size: 32),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    Text(
+                      'PROJECTED PEAK (@ ${_peakTimeShort.toUpperCase()})',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
+                        color: subColor,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    RichText(
+                      text: TextSpan(
                         children: [
-                          Text(
-                            statusTitle,
+                          TextSpan(
+                            text: peak.toStringAsFixed(2),
                             style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: statusColor,
+                              fontSize: 38,
+                              fontWeight: FontWeight.w900,
+                              color: color,
+                              height: 1.1,
                             ),
                           ),
-                          Text(
-                            statusDesc,
+                          TextSpan(
+                            text: 'm',
                             style: TextStyle(
-                              fontSize: 13,
-                              color: statusColor.withOpacity(0.8),
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                              color: color.withOpacity(0.7),
                             ),
                           ),
                         ],
@@ -145,312 +345,338 @@ class BarangayDetailsSheet extends StatelessWidget {
                   ],
                 ),
               ),
-
-              const SizedBox(height: 20),
-
-              // Metrics
-              _buildAnimatedMetricCard(
-                title: isTaglish ? "Posibilidad ng Baha" : "Flood Chance",
-                value: riskLevel.toDouble(),
-                unit: "%",
-                color: _getFloodColor(riskLevel.toDouble()),
-                maxValue: 100,
-              ),
-              const SizedBox(height: 16),
-              _buildAnimatedMetricCard(
-                title: isTaglish ? "Dami ng Ulan" : "Rainfall",
-                value: rainfall,
-                unit: " mm",
-                color: const Color(0xFF5A6EC9),
-                maxValue: 150,
-              ),
-              const SizedBox(height: 16),
-
-              // Water Level Row
-              _buildDualMetricCard(
-                label1: isTaglish
-                    ? "Antas ng Tubig (Marikina)"
-                    : "Marikina Water Level",
-                value1: "${waterLevel.toStringAsFixed(1)} M",
-                label2: isTaglish ? "Elevasyon" : "Elevation",
-                value2: "${maxWaterLevel.toStringAsFixed(1)} M",
-              ),
-
-              const SizedBox(height: 16),
-
-              // Montalban & San Mateo Water Levels
-              _buildDualMetricCard(
-                label1: "Montalban Water Level",
-                value1: "${montalbanWaterLevel.toStringAsFixed(1)} M",
-                label2: "San Mateo Water Level",
-                value2: "${sanMateoWaterLevel.toStringAsFixed(1)} M",
-              ),
-
-              const SizedBox(height: 24),
-
-              // Recommendations
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  isTaglish ? "Mga Rekomendasyon" : "Recommendations",
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              _buildRecommendationItem(
-                Icons.radio_rounded,
-                isTaglish
-                    ? "Makinig sa radyo para sa balita."
-                    : "Monitor local news for updates.",
-              ),
-              _buildRecommendationItem(
-                Icons.medical_services_outlined,
-                isTaglish
-                    ? "Ihanda ang emergency kit."
-                    : "Prepare your emergency kit.",
-              ),
-              if (riskLevel > 50)
-                _buildRecommendationItem(
-                  Icons.battery_charging_full_rounded,
-                  isTaglish
-                      ? "I-charge ang mga cellphone."
-                      : "Keep devices fully charged.",
-                ),
-
-              const SizedBox(height: 24),
-
-              // Close Button
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                        isDarkMode ? const Color(0xFF253B50) : Colors.grey[200],
-                    foregroundColor: textColor,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+              // Right: status badge + river name
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: color.withOpacity(0.4)),
                     ),
-                    elevation: 0,
-                  ),
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(
-                    isTaglish ? "Isara" : "Close",
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: color,
+                        letterSpacing: 0.3,
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _sensorDisplayName,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: subColor,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
+          const SizedBox(height: 24),
+
+          // ── Alarm Gauge Bar ──
+          _buildAlarmGauge(peak),
+          const SizedBox(height: 16),
+
+          // ── Legend ──
+          _buildGaugeLegend(),
+        ],
+      ),
+    );
+  }
+
+  // ── Alarm Gauge ────────────────────────────────────────────────
+
+  Widget _buildAlarmGauge(double currentLevel) {
+    // Clamp to gauge range
+    final clamped = currentLevel.clamp(_gaugeMin, _gaugeMax);
+    final ratio = (clamped - _gaugeMin) / (_gaugeMax - _gaugeMin);
+
+    // Threshold positions as fractions of gauge
+    final yellow = (_greenMax - _gaugeMin) / (_gaugeMax - _gaugeMin); // 15m
+    final orange = (_yellowMax - _gaugeMin) / (_gaugeMax - _gaugeMin); // 16m
+    final red = (_orangeMax - _gaugeMin) / (_gaugeMax - _gaugeMin); // 18m
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 28,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // Background track (grey)
+                  Container(
+                    height: 14,
+                    margin: const EdgeInsets.only(top: 7),
+                    decoration: BoxDecoration(
+                      color: widget.isDarkMode
+                          ? Colors.grey[800]
+                          : Colors.grey[300],
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                  ),
+                  // Filled portion (colored)
+                  Positioned(
+                    top: 7,
+                    left: 0,
+                    child: Container(
+                      height: 14,
+                      width: w * ratio,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(7),
+                        gradient: LinearGradient(
+                          colors: [
+                            const Color(0xFF4CAF50),
+                            ratio > yellow
+                                ? const Color(0xFFFBC02D)
+                                : const Color(0xFF4CAF50),
+                            if (ratio > orange) const Color(0xFFFF9800),
+                            if (ratio > red) const Color(0xFFD32F2F),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Threshold markers
+                  _buildThresholdMarker(
+                      w, yellow, const Color(0xFFFBC02D), '15m'),
+                  _buildThresholdMarker(
+                      w, orange, const Color(0xFFFF9800), '16m'),
+                  _buildThresholdMarker(w, red, const Color(0xFFD32F2F), '18m'),
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 6),
+        // Scale labels
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            return SizedBox(
+              height: 14,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                      left: 0,
+                      child: Text('0m',
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: widget.isDarkMode
+                                  ? Colors.white38
+                                  : Colors.grey[500]))),
+                  Positioned(
+                      left: w * yellow - 10,
+                      child: Text('15m',
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFFFBC02D)))),
+                  Positioned(
+                      left: w * orange - 10,
+                      child: Text('16m',
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFFFF9800)))),
+                  Positioned(
+                      left: w * red - 10,
+                      child: Text('18m',
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFFD32F2F)))),
+                  Positioned(
+                      right: 0,
+                      child: Text('20m',
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: widget.isDarkMode
+                                  ? Colors.white38
+                                  : Colors.grey[500]))),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildThresholdMarker(
+      double totalWidth, double fraction, Color color, String label) {
+    return Positioned(
+      left: totalWidth * fraction - 1.5,
+      top: 4,
+      child: Container(
+        width: 3,
+        height: 20,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(1.5),
         ),
       ),
     );
   }
 
-  Widget _buildAnimatedMetricCard({
-    required String title,
-    required double value,
-    required String unit,
-    required Color color,
-    required double maxValue,
-  }) {
-    final cardColor = isDarkMode ? const Color(0xFF253B50) : Colors.white;
-    final textColor = isDarkMode ? Colors.white : Colors.black87;
-    final subTextColor = isDarkMode ? Colors.white70 : Colors.grey[600];
-    final borderColor =
-        isDarkMode ? Colors.white10 : Colors.grey.withOpacity(0.15);
+  // ── Legend ──────────────────────────────────────────────────────
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: subTextColor,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: value),
-                duration: const Duration(milliseconds: 1000),
-                curve: Curves.easeOutExpo,
-                builder: (context, val, _) {
-                  return Text(
-                    "${val.toInt()}$unit",
-                    style: TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.w800,
-                      color: textColor,
-                      letterSpacing: -1,
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(width: 20),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: (value / maxValue).clamp(0.0, 1.0),
-                    minHeight: 10,
-                    backgroundColor: Colors.grey[100],
-                    valueColor: AlwaysStoppedAnimation<Color>(color),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+  Widget _buildGaugeLegend() {
+    return Wrap(
+      spacing: 16,
+      runSpacing: 6,
+      children: [
+        _legendItem(
+            const Color(0xFFD32F2F), '3rd ALARM (FORCE EVACUATION): ≥ 18m'),
+        _legendItem(
+            const Color(0xFFFF9800), '2nd ALARM (PREPARE TO EVACUATE): ≥ 16m'),
+        _legendItem(const Color(0xFFFBC02D), '1st ALARM (ALERT): ≥ 15m'),
+        _legendItem(const Color(0xFF4CAF50), 'NORMAL (SAFE): < 15m'),
+      ],
     );
   }
 
-  Widget _buildDualMetricCard({
-    required String label1,
-    required String value1,
-    required String label2,
-    required String value2,
-  }) {
-    final cardColor = isDarkMode ? const Color(0xFF253B50) : Colors.white;
-    final textColor = isDarkMode ? Colors.white : Colors.black87;
-    final subTextColor = isDarkMode ? Colors.white70 : Colors.grey[600];
-    final borderColor =
-        isDarkMode ? Colors.white10 : Colors.grey.withOpacity(0.15);
-    final dividerColor = isDarkMode ? Colors.grey[700] : Colors.grey[200];
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 4),
+  Widget _legendItem(Color color, String text) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(2),
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label1,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: subTextColor,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  value1,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
-                  ),
-                ),
-              ],
-            ),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: widget.isDarkMode ? Colors.white60 : Colors.grey[700],
           ),
-          Container(
-            width: 1,
-            height: 40,
-            color: dividerColor,
-          ),
-          const SizedBox(width: 20),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label2,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: subTextColor,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  value2,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildRecommendationItem(IconData icon, String text) {
-    final textColor = isDarkMode ? Colors.white : Colors.black87;
-    final iconBgColor = isDarkMode ? Colors.white10 : Colors.grey[100];
-    final iconColor = isDarkMode ? Colors.white70 : Colors.grey[700];
+  // ── 24-Hour Timeline ───────────────────────────────────────────
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
+  Widget _buildTimeline(Color textColor, Color? subColor) {
+    final timeline = _timeline;
+    if (timeline == null || timeline.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: widget.isDarkMode ? const Color(0xFF253B50) : Colors.grey[50],
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Center(
+          child: Text(
+            widget.isTaglish
+                ? 'Walang datos ng timeline'
+                : 'No timeline data available',
+            style: TextStyle(color: subColor, fontSize: 14),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 120,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: timeline.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          final entry = timeline[index] as Map<String, dynamic>;
+          final time = entry['time']?.toString() ?? '';
+          final level = (entry[_sensorKey] ?? 0.0).toDouble();
+          final color = alarmColor(level);
+          final statusText = alarmShortLabel(level);
+
+          // Parse time: "May 05, 02:06 PM" → "02 PM" or "May 06, 12 AM" → "12 AM"
+          String shortTime = time;
+          final parts = time.split(', ');
+          if (parts.length >= 2) shortTime = parts.last;
+          // Simplify "02:06 PM" → "02 PM"
+          if (shortTime.contains(':')) {
+            final tParts = shortTime.split(':');
+            shortTime = '${tParts[0]} ${shortTime.split(' ').last}';
+          }
+
+          return Container(
+            width: 90,
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
             decoration: BoxDecoration(
-              color: iconBgColor,
-              shape: BoxShape.circle,
+              color: color.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: color.withOpacity(0.3), width: 1.5),
             ),
-            child: Icon(icon, size: 20, color: iconColor),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(fontSize: 14, color: textColor),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  shortTime.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: subColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                RichText(
+                  text: TextSpan(
+                    children: [
+                      TextSpan(
+                        text: level.toStringAsFixed(1),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color: color,
+                        ),
+                      ),
+                      TextSpan(
+                        text: 'm',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: color.withOpacity(0.7),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  statusText,
+                  style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
-  }
-
-  Color _getFloodColor(double percentage) {
-    if (percentage < 30) return const Color(0xFFA8E6A3); // Green
-    if (percentage < 50) return const Color(0xFFFFE08A); // Yellow
-    if (percentage < 70) return const Color(0xFFFFB066); // Orange
-    return const Color(0xFFEF5350); // Red
   }
 }

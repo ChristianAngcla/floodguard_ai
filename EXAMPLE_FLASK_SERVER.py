@@ -17,6 +17,7 @@ from flask_cors import CORS
 from pymongo import MongoClient
 import numpy as np
 import certifi
+import socket
 from datetime import datetime, timezone
 import requests
 import joblib
@@ -36,7 +37,7 @@ try:
     # ⚠️ REPLACE THIS STRING with your actual MongoDB connection string!
     # 🚨 CRITICAL: You MUST replace 'supermegapassword' with the real password
     # you created for your 'christianangcla4_db_user' in MongoDB Atlas.
-    MONGO_URI = "mongodb+srv://christianangcla4_db_user:EGgWCgI6ToS1qTWu@floodguardcluster.mbhocdx.mongodb.net/?appName=FloodGuardCluster"
+    MONGO_URI = "mongodb://christianangcla4_db_user:LwWkr5RteURCPawc@ac-axood3e-shard-00-00.mbhocdx.mongodb.net:27017,ac-axood3e-shard-00-01.mbhocdx.mongodb.net:27017,ac-axood3e-shard-00-02.mbhocdx.mongodb.net:27017/?ssl=true&replicaSet=atlas-xsi95w-shard-0&authSource=admin&appName=FloodGuardCluster"
     client = MongoClient(MONGO_URI, tlsCAFile=certifi.where())
     
     db = client['floodguard_db']
@@ -71,17 +72,14 @@ BARANGAYS = [
     "Concepcion Uno",
     "Fortune",
     "Industrial Valley",
-    "Jesus De La Pena",
-    "Malanday",
+    "Jesus De",
     "Marikina Heights",
     "Nangka",
     "Parang",
     "San Roque",
     "Santa Elena",
-    "Santo Nino",
-    "Tanong",
-    "Tumana"
-]
+    "Santo Niño",
+    "Tañong",
 
 # ============================================================================
 # ENDPOINT 1: HEALTH CHECK
@@ -239,13 +237,16 @@ def create_user():
         user_doc = {
             "uid": data.get("uid"), 
             "email": data.get("email"),
-            "barangay": data.get("barangay"),
-            "first_name": data.get("first_name", ""),
-            "last_name": data.get("last_name", ""),
-            "username": data.get("username", ""),
+            "first_name": data.get("firstName", ""),
+            "last_name": data.get("lastName", ""),
             "phone": data.get("phone", ""),
-            "address": data.get("address", ""),
-            "created_at": datetime.now(timezone.utc)
+            "house_no": data.get("house_no", ""),
+            "street_name": data.get("street_name", ""),
+            "barangay": data.get("barangay", ""),
+            "city": data.get("city", "Marikina City"),
+            "province": data.get("province", "Metro Manila"),
+            "zip_code": data.get("zip_code", "1800"),
+            "country": data.get("country", "Philippines")
         }
         
         # Check if user already exists
@@ -253,6 +254,7 @@ def create_user():
         if existing_user:
             users_collection.update_one({"uid": data.get("uid")}, {"$set": user_doc})
         else:
+            user_doc["created_at"] = datetime.now(timezone.utc)
             users_collection.insert_one(user_doc)
             
         return jsonify({"status": "success", "message": "User profile saved/updated in MongoDB!"}), 201
@@ -287,6 +289,7 @@ def submit_report():
             "location": data.get("location"),
             "is_raining": data.get("isRaining"),
             "is_safe": data.get("isSafe"),
+            "flood_depth": data.get("floodDepth"),
             "reported_by_uid": data.get("uid"),
             "timestamp": datetime.now(timezone.utc)
         }
@@ -591,19 +594,16 @@ def find_barangay_from_coords(latitude, longitude):
         'Concepcion Uno': (14.6347, 121.1049),
         'Fortune': (14.6547, 121.1067),
         'Industrial Valley': (14.6265, 121.1062),
-        'Jesus De La Pena': (14.6514, 121.0936),
+        'Jesus Dela Peña': (14.6514, 121.0936),
         'Malanday': (14.6759, 121.0958),
         'Marikina Heights': (14.6581, 121.0916),
-        'Nangka': (14.6698, 121.1065),
-        'Parang': (14.6446, 121.1159),
+        'Nangka': (14.6446, 121.1159),
         'San Roque': (14.6314, 121.1156),
         'Santa Elena': (14.6197, 121.1086),
-        'Santo Nino': (14.6404, 121.0876),
-        'Tanong': (14.6541, 121.0848),
+        'Santo Niño': (14.6404, 121.0876),
+        'Tañong': (14.6541, 121.0848),
         'Tumana': (14.6651, 121.0966),
-    }
-    
-    # Find closest barangay
+    }a
     min_distance = float('inf')
     closest_barangay = 'Nangka'
     
@@ -619,7 +619,18 @@ def find_barangay_from_coords(latitude, longitude):
 # RUN SERVER
 # ============================================================================
 
+def get_local_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
 if __name__ == '__main__':
+    local_ip = get_local_ip()
     print("""
     ╔═══════════════════════════════════════════════════════════╗
     ║           🌊 FloodGuard AI - API Server 🌊               ║
@@ -627,7 +638,9 @@ if __name__ == '__main__':
     """)
     
     print("✅ Server starting...")
-    print("📍 URL: http://<YOUR_IP_ADDRESS>:5000")
+    print(f"📍 URL: http://{local_ip}:5000")
+    print("\n   👉 COPY THIS EXACT URL INTO YOUR FLUTTER APP:")
+    print(f"      static const String baseUrl = 'http://{local_ip}:5000/api';\n")
     print("   - GET  /api/status       (health check)")
     print("   - GET  /api/flood-data   (all barangays)")
     print("   - GET  /api/flood-data?barangay=NAME (specific)")

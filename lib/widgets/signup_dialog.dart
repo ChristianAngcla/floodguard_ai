@@ -133,9 +133,10 @@ class _SignUpDialogState extends State<SignUpDialog> {
             children: [
               /// 🌊 LOGO
               Image.asset(
-                'assets/logo.png',
-                width: 80,
-                height: 80,
+                'assets/flood_guard_icon-removebg.jpg',
+                width: 84,
+                height: 84,
+                fit: BoxFit.contain,
               ),
 
               const SizedBox(height: 12),
@@ -364,7 +365,7 @@ class _SignUpDialogState extends State<SignUpDialog> {
                       ? () async {
                           if (_formKey.currentState!.validate()) {
                             // Smart extraction: Check if address contains a known barangay
-                            String finalBarangay = _addressCtrl.text;
+                            String finalBarangay = "Unknown";
                             final knownBarangays = [
                               "Barangka",
                               "Calumpang",
@@ -384,51 +385,63 @@ class _SignUpDialogState extends State<SignUpDialog> {
                               "Tumana"
                             ];
                             for (var b in knownBarangays) {
-                              if (finalBarangay
+                              if (_addressCtrl.text
                                   .toLowerCase()
                                   .contains(b.toLowerCase())) {
                                 finalBarangay = b;
                                 break;
                               }
                             }
-                            // Call the new Firebase Auth Service
-                            await AuthService().signUp(
-                              _emailCtrl.text,
-                              _passwordCtrl.text,
-                              finalBarangay,
-                            );
 
-                            // Step 2: Save the newly created user's profile to MongoDB
-                            final newUser = AuthService().currentUser;
-                            if (newUser != null && newUser.email != null) {
-                              await FloodApiService.saveUserProfile(
-                                uid: newUser.uid,
-                                email: newUser.email!,
-                                barangay: finalBarangay,
-                                firstName: "",
-                                lastName: "",
-                                username: _usernameCtrl.text.trim(),
-                                phone: _phoneCtrl.text.trim(),
-                                address: _addressCtrl.text.trim(),
+                            try {
+                              // Call the new Firebase Auth Service
+                              final userCredential = await AuthService().signUp(
+                                _emailCtrl.text,
+                                _passwordCtrl.text,
+                                finalBarangay,
                               );
-                            }
 
-                            setState(() {
-                              _isSuccess = true;
-                            });
-                            Future.delayed(const Duration(seconds: 2),
-                                () async {
-                              if (mounted) {
-                                await AuthService().logout();
-                                Navigator.pop(context);
-                                showDialog(
-                                  context: context,
-                                  builder: (_) => LoginDialog(
-                                      isTaglish: widget.isTaglish,
-                                      isDarkMode: widget.isDarkMode),
+                              // Only proceed if signup was completely successful
+                              if (userCredential != null &&
+                                  userCredential.user != null) {
+                                final newUser = userCredential.user!;
+                                await FloodApiService.saveUserProfile(
+                                  uid: newUser.uid,
+                                  email: newUser.email!,
+                                  firstName: _usernameCtrl.text.trim(),
+                                  lastName: "",
+                                  phone: _phoneCtrl.text.trim(),
+                                  houseNo: "",
+                                  streetName: _addressCtrl.text.trim(),
+                                  barangay: finalBarangay,
+                                  city: "Marikina City",
+                                  province: "Metro Manila",
+                                  zipCode: "1800",
+                                  country: "Philippines",
                                 );
+
+                                setState(() {
+                                  _isSuccess = true;
+                                });
+                                Future.delayed(const Duration(seconds: 2),
+                                    () async {
+                                  if (mounted) {
+                                    await AuthService()
+                                        .logout(); // Force manual login
+                                    Navigator.pop(context);
+                                    showDialog(
+                                      context: context,
+                                      builder: (_) => LoginDialog(
+                                          isTaglish: widget.isTaglish,
+                                          isDarkMode: widget.isDarkMode),
+                                    );
+                                  }
+                                });
                               }
-                            });
+                            } catch (e) {
+                              debugPrint("Signup interrupted: $e");
+                              // Let the internal AuthService toast handle showing the error
+                            }
                           }
                         }
                       : null,

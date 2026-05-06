@@ -231,10 +231,10 @@ class _AppDrawerState extends State<AppDrawer> {
             ),
             child: ClipOval(
               child: Image.asset(
-                "assets/logo.png",
+                "assets/new_logo.jpg",
                 width: 48,
                 height: 48,
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
               ),
             ),
           ),

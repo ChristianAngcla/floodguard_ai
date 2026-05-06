@@ -40,8 +40,16 @@ class _SignupScreenState extends State<SignupScreen> {
 
   // Verification & Location Controllers
   final TextEditingController _otpCtrl = TextEditingController();
-  final TextEditingController _streetCtrl = TextEditingController();
-  final TextEditingController _addressLine2Ctrl = TextEditingController();
+  final TextEditingController _houseNoCtrl = TextEditingController();
+  final TextEditingController _streetNameCtrl = TextEditingController();
+  final TextEditingController _cityCtrl =
+      TextEditingController(text: "Marikina City");
+  final TextEditingController _provinceCtrl =
+      TextEditingController(text: "Metro Manila");
+  final TextEditingController _zipCodeCtrl =
+      TextEditingController(text: "1800");
+  final TextEditingController _countryCtrl =
+      TextEditingController(text: "Philippines");
 
   String? _selectedBarangay;
 
@@ -60,8 +68,12 @@ class _SignupScreenState extends State<SignupScreen> {
     _passwordCtrl.dispose();
     _confirmPasswordCtrl.dispose();
     _otpCtrl.dispose();
-    _streetCtrl.dispose();
-    _addressLine2Ctrl.dispose();
+    _houseNoCtrl.dispose();
+    _streetNameCtrl.dispose();
+    _cityCtrl.dispose();
+    _provinceCtrl.dispose();
+    _zipCodeCtrl.dispose();
+    _countryCtrl.dispose();
     super.dispose();
   }
 
@@ -77,7 +89,7 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   void _verifyOtp() {
-    if (_step1Key.currentState!.validate()) {
+    if (_step2Key.currentState!.validate()) {
       setState(() {
         _isOtpVerified = true;
       });
@@ -135,17 +147,12 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   void _handleSignup() async {
-    // Combine location fields
     String finalBarangay = _selectedBarangay ?? "Unknown";
-    String line2 = _addressLine2Ctrl.text.trim();
-    String fullAddress =
-        "${_streetCtrl.text.trim()}${line2.isNotEmpty ? ' $line2' : ''}, $finalBarangay, Marikina City";
 
     String email = _emailCtrl.text.trim();
     String phone = _phoneCtrl.text.trim();
     String firstName = _firstNameCtrl.text.trim();
     String lastName = _lastNameCtrl.text.trim();
-    String username = email.split('@')[0];
 
     try {
       // Step 1: Create the user in Firebase Authentication
@@ -162,12 +169,16 @@ class _SignupScreenState extends State<SignupScreen> {
         await FloodApiService.saveUserProfile(
           uid: newUser.uid,
           email: newUser.email!,
-          barangay: finalBarangay,
           firstName: firstName,
           lastName: lastName,
-          username: username,
           phone: phone,
-          address: fullAddress,
+          houseNo: _houseNoCtrl.text.trim(),
+          streetName: _streetNameCtrl.text.trim(),
+          barangay: finalBarangay,
+          city: _cityCtrl.text.trim(),
+          province: _provinceCtrl.text.trim(),
+          zipCode: _zipCodeCtrl.text.trim(),
+          country: _countryCtrl.text.trim(),
         );
 
         // If all successful, show the success animation
@@ -300,16 +311,14 @@ class _SignupScreenState extends State<SignupScreen> {
       subtitle = widget.isTaglish ? "Simulan natin" : "Let's get started";
       stepIcon = Icons.person_add_alt_1_rounded;
     } else if (stepIndex == 1) {
+      title = widget.isTaglish ? "Lokasyon" : "Your Location";
+      subtitle = widget.isTaglish ? "Saan ka nakatira?" : "Where do you live?";
+      stepIcon = Icons.location_on_rounded;
+    } else if (stepIndex == 2) {
       title = widget.isTaglish ? "Beripikasyon" : "Verification";
       subtitle =
           widget.isTaglish ? "Kumpirmahin ang detalye" : "Prove you're human";
       stepIcon = Icons.verified_user_rounded;
-    } else if (stepIndex == 2) {
-      title = widget.isTaglish ? "Lokasyon" : "Your Location";
-      subtitle = widget.isTaglish
-          ? "Saan ka sa Marikina?"
-          : "Where in Marikina do you live?";
-      stepIcon = Icons.location_on_rounded;
     }
 
     return AnimatedSwitcher(
@@ -463,6 +472,104 @@ class _SignupScreenState extends State<SignupScreen> {
     return _buildCenteredStepForm(
       key: _step1Key,
       children: [
+        _buildTextField(
+          controller: _houseNoCtrl,
+          label: "House No.",
+          hintText: "e.g., 123 or Blk 1 Lot 2",
+          icon: Icons.numbers_rounded,
+          isDark: isDark,
+        ),
+        const SizedBox(height: 16),
+        _buildTextField(
+          controller: _streetNameCtrl,
+          label: "Street Name",
+          hintText: "e.g., Rizal St.",
+          icon: Icons.add_road_rounded,
+          isDark: isDark,
+        ),
+        const SizedBox(height: 16),
+        _buildDropdownField(
+          label: "Barangay",
+          icon: Icons.map_rounded,
+          value: _selectedBarangay,
+          items: [
+            "Barangka",
+            "Calumpang",
+            "Concepcion Dos",
+            "Concepcion Uno",
+            "Fortune",
+            "Industrial Valley",
+            "Jesus Dela Peña",
+            "Malanday",
+            "Marikina Heights",
+            "Nangka",
+            "Parang",
+            "San Roque",
+            "Santa Elena",
+            "Santo Niño",
+            "Tañong",
+            "Tumana"
+          ],
+          isDark: isDark,
+          onChanged: (val) => setState(() => _selectedBarangay = val),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: _buildTextField(
+                controller: _cityCtrl,
+                label: "City",
+                icon: Icons.location_city_rounded,
+                isDark: isDark,
+                readOnly: true,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: _buildTextField(
+                controller: _provinceCtrl,
+                label: "Province",
+                icon: Icons.map_outlined,
+                isDark: isDark,
+                readOnly: true,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: _buildTextField(
+                controller: _zipCodeCtrl,
+                label: "ZIP Code",
+                icon: Icons.markunread_mailbox_outlined,
+                isDark: isDark,
+                readOnly: true,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: _buildTextField(
+                controller: _countryCtrl,
+                label: "Country",
+                icon: Icons.public_rounded,
+                isDark: isDark,
+                readOnly: true,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep2() {
+    final isDark = widget.isDarkMode;
+    return _buildCenteredStepForm(
+      key: _step2Key,
+      children: [
         Text(
           widget.isTaglish
               ? "Nagpadala kami ng 6-digit code sa iyong numero/email. (MOCK UI)"
@@ -475,6 +582,7 @@ class _SignupScreenState extends State<SignupScreen> {
         _buildTextField(
           controller: _otpCtrl,
           label: "6-Digit OTP",
+          hintText: "Enter 6-digit code",
           icon: Icons.security_rounded,
           isDark: isDark,
           inputType: TextInputType.number,
@@ -525,55 +633,6 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 
-  Widget _buildStep2() {
-    final isDark = widget.isDarkMode;
-    return _buildCenteredStepForm(
-      key: _step2Key,
-      children: [
-        _buildTextField(
-          controller: _streetCtrl,
-          label: "Street Address (e.g., 123 Rizal St.)",
-          icon: Icons.home_rounded,
-          isDark: isDark,
-        ),
-        const SizedBox(height: 24),
-        _buildTextField(
-          controller: _addressLine2Ctrl,
-          label: "Address Line 2 (Optional: Unit, Floor)",
-          icon: Icons.business_rounded,
-          isDark: isDark,
-          validator: (val) => null, // Optional
-        ),
-        const SizedBox(height: 24),
-        _buildDropdownField(
-          label: "Barangay (Marikina only)",
-          icon: Icons.map_rounded,
-          value: _selectedBarangay,
-          items: [
-            "Barangka",
-            "Calumpang",
-            "Concepcion Dos",
-            "Concepcion Uno",
-            "Fortune",
-            "Industrial Valley",
-            "Jesus De La Pena",
-            "Malanday",
-            "Marikina Heights",
-            "Nangka",
-            "Parang",
-            "San Roque",
-            "Santa Elena",
-            "Santo Nino",
-            "Tanong",
-            "Tumana"
-          ],
-          isDark: isDark,
-          onChanged: (val) => setState(() => _selectedBarangay = val),
-        ),
-      ],
-    );
-  }
-
   Widget _buildBottomControls() {
     final isDark = widget.isDarkMode;
     return Container(
@@ -594,7 +653,7 @@ class _SignupScreenState extends State<SignupScreen> {
               Expanded(
                 child: ElevatedButton(
                   onPressed:
-                      (_currentStep == 1 && !_isOtpVerified) ? null : _nextStep,
+                      (_currentStep == 2 && !_isOtpVerified) ? null : _nextStep,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF3784DF),
                     foregroundColor: Colors.white,
@@ -667,6 +726,8 @@ class _SignupScreenState extends State<SignupScreen> {
     required bool isDark,
     bool isPassword = false,
     bool obscureText = false,
+    bool readOnly = false,
+    String? hintText,
     VoidCallback? onTogglePassword,
     Function(String)? onChanged,
     TextInputType? inputType,
@@ -678,6 +739,9 @@ class _SignupScreenState extends State<SignupScreen> {
   }) {
     final fillColor =
         isDark ? const Color(0xFF253B50) : const Color(0xFFF4F9FF);
+    final activeFillColor =
+        readOnly ? (isDark ? Colors.black12 : Colors.grey[200]) : fillColor;
+
     final iconColor =
         isDark ? Colors.white54 : const Color(0xFF3784DF).withOpacity(0.7);
     final defaultBorderColor = isDark ? Colors.white10 : Colors.transparent;
@@ -685,22 +749,26 @@ class _SignupScreenState extends State<SignupScreen> {
     return TextFormField(
       controller: controller,
       obscureText: obscureText,
+      readOnly: readOnly,
       keyboardType: inputType,
       maxLines: maxLines,
       maxLength: maxLength,
       onChanged: onChanged,
       textAlign: textAlign,
       style: TextStyle(
-          color: isDark ? Colors.white : Colors.black87, fontSize: 18),
+          color: isDark ? Colors.white : Colors.black87, fontSize: 15),
       validator: validator ??
           (val) => (val == null || val.isEmpty) ? "Required" : null,
       decoration: InputDecoration(
         counterText: "",
         prefixText: prefixText,
+        hintText: hintText,
+        hintStyle: TextStyle(
+            color: isDark ? Colors.white30 : Colors.black38, fontSize: 13),
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         labelText: label,
-        labelStyle: TextStyle(color: iconColor, fontSize: 15),
+        labelStyle: TextStyle(color: iconColor, fontSize: 14),
         prefixIcon: Icon(icon, color: iconColor),
         suffixIcon: isPassword
             ? IconButton(
@@ -714,7 +782,7 @@ class _SignupScreenState extends State<SignupScreen> {
               )
             : null,
         filled: true,
-        fillColor: fillColor,
+        fillColor: activeFillColor,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20),
           borderSide: BorderSide(color: defaultBorderColor),
@@ -749,13 +817,13 @@ class _SignupScreenState extends State<SignupScreen> {
       value: value,
       dropdownColor: isDark ? const Color(0xFF1A2B3C) : Colors.white,
       style: TextStyle(
-          color: isDark ? Colors.white : Colors.black87, fontSize: 18),
+          color: isDark ? Colors.white : Colors.black87, fontSize: 15),
       validator: (val) => (val == null || val.isEmpty) ? "Required" : null,
       decoration: InputDecoration(
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         labelText: label,
-        labelStyle: TextStyle(color: iconColor, fontSize: 15),
+        labelStyle: TextStyle(color: iconColor, fontSize: 14),
         prefixIcon: Icon(icon, color: iconColor),
         filled: true,
         fillColor: fillColor,
@@ -785,48 +853,60 @@ class _SignupScreenState extends State<SignupScreen> {
     final linkColor = const Color(0xFF3784DF);
 
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        SizedBox(
-          width: 24,
-          height: 24,
-          child: Checkbox(
-            value: _agreedToTerms,
-            onChanged: (val) => setState(() => _agreedToTerms = val ?? false),
-            activeColor: linkColor,
-            side: BorderSide(
-                color: isDark ? Colors.white54 : Colors.grey, width: 2),
+        GestureDetector(
+          onTap: () {
+            if (!_agreedToTerms) {
+              _showUnifiedLegalPopup();
+            } else {
+              setState(() => _agreedToTerms = false);
+            }
+          },
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: Checkbox(
+              value: _agreedToTerms,
+              onChanged: (val) {
+                if (val == true && !_agreedToTerms) {
+                  _showUnifiedLegalPopup();
+                } else {
+                  setState(() => _agreedToTerms = false);
+                }
+              },
+              activeColor: linkColor,
+              side: BorderSide(
+                  color: isDark ? Colors.white54 : Colors.grey, width: 2),
+            ),
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: RichText(
-            text: TextSpan(
-              style: TextStyle(fontSize: 13, color: textColor, height: 1.5),
-              children: [
-                TextSpan(
+          child: GestureDetector(
+            onTap: () {
+              if (!_agreedToTerms) _showUnifiedLegalPopup();
+            },
+            child: RichText(
+              text: TextSpan(
+                style: TextStyle(fontSize: 13, color: textColor, height: 1.5),
+                children: [
+                  TextSpan(
+                      text: widget.isTaglish
+                          ? "Para makapagpatuloy, basahin at sumang-ayon sa "
+                          : "To continue, please read and agree to the "),
+                  TextSpan(
                     text: widget.isTaglish
-                        ? "Sumasang-ayon ako sa "
-                        : "I agree to the "),
-                TextSpan(
-                  text: "Terms and Conditions",
-                  style:
-                      TextStyle(color: linkColor, fontWeight: FontWeight.bold),
-                  recognizer: TapGestureRecognizer()
-                    ..onTap = () => _showLegalPopup(
-                        "Terms and Conditions", _getTermsOfServiceContent()),
-                ),
-                TextSpan(text: widget.isTaglish ? " at " : " and "),
-                TextSpan(
-                  text: "Privacy Policy",
-                  style:
-                      TextStyle(color: linkColor, fontWeight: FontWeight.bold),
-                  recognizer: TapGestureRecognizer()
-                    ..onTap = () => _showLegalPopup(
-                        "Privacy Policy", _getPrivacyPolicyContent()),
-                ),
-                const TextSpan(text: "."),
-              ],
+                        ? "Mga Tuntunin at Patakaran"
+                        : "Terms & Privacy Policy",
+                    style: TextStyle(
+                        color: linkColor,
+                        fontWeight: FontWeight.bold,
+                        decoration: TextDecoration.underline),
+                  ),
+                  const TextSpan(text: "."),
+                ],
+              ),
             ),
           ),
         ),
@@ -834,34 +914,136 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 
-  void _showLegalPopup(String title, String content) {
+  void _showUnifiedLegalPopup() {
     showDialog(
       context: context,
-      builder: (context) {
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        bool hasScrolledToBottom = false;
+        final ScrollController scrollController = ScrollController();
+
         final isDark = widget.isDarkMode;
         final bgColor = isDark ? const Color(0xFF1A2B3C) : Colors.white;
         final textColor = isDark ? Colors.white : Colors.black87;
 
-        return AlertDialog(
-          backgroundColor: bgColor,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(title,
-              style: TextStyle(color: textColor, fontWeight: FontWeight.bold)),
-          content: SingleChildScrollView(
-            child:
-                Text(content, style: TextStyle(color: textColor, fontSize: 15)),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(widget.isTaglish ? "Isara" : "Close",
-                  style: const TextStyle(
-                      color: Color(0xFF3784DF),
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+            // Check automatically in case screen is large enough it doesn't need to scroll
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (scrollController.hasClients) {
+                if (scrollController.position.maxScrollExtent <= 0 &&
+                    !hasScrolledToBottom) {
+                  setStateDialog(() => hasScrolledToBottom = true);
+                }
+              }
+            });
+
+            scrollController.addListener(() {
+              if (!hasScrolledToBottom &&
+                  scrollController.offset >=
+                      scrollController.position.maxScrollExtent - 20) {
+                setStateDialog(() {
+                  hasScrolledToBottom = true;
+                });
+              }
+            });
+
+            return AlertDialog(
+              backgroundColor: bgColor,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
+              title: Text(
+                  widget.isTaglish
+                      ? "Mga Tuntunin at Patakaran"
+                      : "Terms & Privacy Policy",
+                  style: TextStyle(
+                      color: textColor,
                       fontWeight: FontWeight.bold,
-                      fontSize: 16)),
-            ),
-          ],
+                      fontSize: 18)),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 400,
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      margin: const EdgeInsets.only(bottom: 8),
+                      decoration: BoxDecoration(
+                          color: Colors.orange.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: Colors.orange.withOpacity(0.5))),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.info_outline,
+                              color: Colors.orange, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              widget.isTaglish
+                                  ? "Mag-scroll hanggang sa ibaba para makasagot."
+                                  : "Please scroll to the bottom to agree.",
+                              style: const TextStyle(
+                                  color: Colors.orange,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        controller: scrollController,
+                        child: Padding(
+                          padding:
+                              const EdgeInsets.only(right: 8.0, bottom: 20.0),
+                          child: Text(
+                            _getTermsOfServiceContent() +
+                                "\n\n" +
+                                _getPrivacyPolicyContent(),
+                            style: TextStyle(
+                                color: textColor, fontSize: 14, height: 1.5),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(widget.isTaglish ? "Kanselahin" : "Cancel",
+                      style: TextStyle(
+                          color: isDark ? Colors.white54 : Colors.black54,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16)),
+                ),
+                ElevatedButton(
+                  onPressed: hasScrolledToBottom
+                      ? () {
+                          setState(() {
+                            _agreedToTerms = true;
+                          });
+                          Navigator.pop(dialogContext);
+                        }
+                      : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF3784DF),
+                    disabledBackgroundColor:
+                        isDark ? Colors.white10 : Colors.grey[300],
+                  ),
+                  child: Text(
+                      widget.isTaglish ? "Sumasang-ayon Ako" : "I Agree",
+                      style: TextStyle(
+                          color:
+                              hasScrolledToBottom ? Colors.white : Colors.grey,
+                          fontWeight: FontWeight.bold)),
+                ),
+              ],
+            );
+          },
         );
       },
     );

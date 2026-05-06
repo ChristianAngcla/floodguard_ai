@@ -76,8 +76,8 @@ class _LoginScreenState extends State<LoginScreen>
         // 1. Show the success pop up / SnackBar
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(widget.isTaglish 
-                ? "Matagumpay na naka-login!" 
+            content: Text(widget.isTaglish
+                ? "Matagumpay na naka-login!"
                 : "Logged in successfully!"),
             backgroundColor: Colors.green,
             behavior: SnackBarBehavior.floating,
@@ -105,7 +105,6 @@ class _LoginScreenState extends State<LoginScreen>
       }
     }
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -157,9 +156,10 @@ class _LoginScreenState extends State<LoginScreen>
                             shape: BoxShape.circle,
                           ),
                           child: Image.asset(
-                            'assets/logo.png',
-                            width: 80,
-                            height: 80,
+                            'assets/new_logo.jpg',
+                            width: 84,
+                            height: 84,
+                            fit: BoxFit.contain,
                           ),
                         ),
                       ),

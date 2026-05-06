@@ -190,9 +190,10 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
               children: [
                 // Logo
                 Image.asset(
-                  'assets/logo.png',
+                  'assets/new_logo.jpg',
                   width: 80,
                   height: 80,
+                  fit: BoxFit.contain,
                 ),
                 const SizedBox(height: 16),
 

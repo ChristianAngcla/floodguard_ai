@@ -32,6 +32,9 @@ flutter:
     - assets/geojson/
     - assets/geojson/marikina_barangays/
     - assets/geojson/marikina_barangays.geojson
+    - assets/marikina.geojson
+    - assets/marikina1.geojson
     - assets/logo.png
     - assets/flood_guard_icon-removebg.jpg
+    - assets/new_logo.jpg
     - assets/icons/

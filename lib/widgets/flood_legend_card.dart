@@ -24,7 +24,7 @@ class FloodLegendCard extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 250),
           constraints: BoxConstraints(
-            minWidth: isExpanded ? 200 : 140,
+            minWidth: isExpanded ? 300 : 140,
           ),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -77,12 +77,24 @@ class FloodLegendCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        // Three-category legend: Safe, Warning, Critical
+        // Four-category legend matching new metrics
         _legendRow(
-            const Color(0xFF4CAF50), isTaglish ? "Ligtas" : "Safe Level"),
-        _legendRow(const Color(0xFFFFC107), isTaglish ? "Babala" : "Warning"),
+            const Color(0xFFD32F2F),
+            isTaglish
+                ? "3rd Alarm (FORCE EVACUATION): ≥ 18m"
+                : "3rd ALARM (FORCE EVACUATION): ≥ 18m"),
         _legendRow(
-            const Color(0xFFE53935), isTaglish ? "Kritikal" : "Critical"),
+            const Color(0xFFFF9800),
+            isTaglish
+                ? "2nd Alarm (PREPARE TO EVACUATE): ≥ 16m"
+                : "2nd ALARM (PREPARE TO EVACUATE): ≥ 16m"),
+        _legendRow(
+            const Color(0xFFFBC02D),
+            isTaglish
+                ? "1st Alarm (ALERT): ≥ 15m"
+                : "1st ALARM (ALERT): ≥ 15m"),
+        _legendRow(const Color(0xFF4CAF50),
+            isTaglish ? "Normal (SAFE): < 15m" : "NORMAL (SAFE): < 15m"),
       ],
     );
   }

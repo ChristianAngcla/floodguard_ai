@@ -37,7 +37,7 @@ class FloodData {
 class FloodApiService {
   // Base URL from your provided link
   // Note: We strip the query parameters (like ?fbclid=...) for the base URL
-  static const String _baseUrl = 'http://192.168.1.57:5000/api';
+  static const String _baseUrl = 'https://floodguard-engine.onrender.com/api';
 
   /// Checks if the API is reachable and healthy
   /// Endpoint: GET /api/status

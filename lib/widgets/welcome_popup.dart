@@ -43,9 +43,10 @@ class WelcomePopup extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: Image.asset(
-                'assets/logo.png',
+                'assets/new_logo.jpg',
                 width: 64,
                 height: 64,
+                fit: BoxFit.contain,
               ),
             ),
 
@@ -140,15 +141,31 @@ class WelcomePopup extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
                     children: [
-                      _buildLegendItem(const Color(0xFF4CAF50),
-                          isTaglish ? "Ligtas" : "Safe"),
-                      _buildLegendItem(const Color(0xFFFFC107),
-                          isTaglish ? "Babala" : "Warning"),
-                      _buildLegendItem(const Color(0xFFE53935),
-                          isTaglish ? "Kritikal" : "Critical"),
+                      _buildLegendItem(
+                          const Color(0xFFD32F2F),
+                          isTaglish
+                              ? "3rd Alarm (FORCE EVACUATION): ≥ 18m"
+                              : "3rd ALARM (FORCE EVACUATION): ≥ 18m"),
+                      _buildLegendItem(
+                          const Color(0xFFFF9800),
+                          isTaglish
+                              ? "2nd Alarm (PREPARE TO EVACUATE): ≥ 16m"
+                              : "2nd ALARM (PREPARE TO EVACUATE): ≥ 16m"),
+                      _buildLegendItem(
+                          const Color(0xFFFBC02D),
+                          isTaglish
+                              ? "1st Alarm (ALERT): ≥ 15m"
+                              : "1st ALARM (ALERT): ≥ 15m"),
+                      _buildLegendItem(
+                          const Color(0xFF4CAF50),
+                          isTaglish
+                              ? "Normal (SAFE): < 15m"
+                              : "NORMAL (SAFE): < 15m"),
                     ],
                   ),
                 ],

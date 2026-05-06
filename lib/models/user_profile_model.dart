@@ -5,9 +5,13 @@ class UserProfile {
   final String barangay;
   final String firstName;
   final String lastName;
-  final String username;
   final String phone;
-  final String address;
+  final String houseNo;
+  final String streetName;
+  final String city;
+  final String province;
+  final String zipCode;
+  final String country;
   final DateTime createdAt;
 
   UserProfile({
@@ -16,9 +20,13 @@ class UserProfile {
     required this.barangay,
     required this.firstName,
     required this.lastName,
-    required this.username,
     required this.phone,
-    required this.address,
+    required this.houseNo,
+    required this.streetName,
+    required this.city,
+    required this.province,
+    required this.zipCode,
+    required this.country,
     required this.createdAt,
   });
 
@@ -38,9 +46,13 @@ class UserProfile {
       barangay: json['barangay'] ?? 'Unknown',
       firstName: json['first_name'] ?? '',
       lastName: json['last_name'] ?? '',
-      username: json['username'] ?? '',
       phone: json['phone'] ?? '',
-      address: json['address'] ?? '',
+      houseNo: json['house_no'] ?? '',
+      streetName: json['street_name'] ?? '',
+      city: json['city'] ?? 'Marikina City',
+      province: json['province'] ?? 'Metro Manila',
+      zipCode: json['zip_code'] ?? '1800',
+      country: json['country'] ?? 'Philippines',
       createdAt: DateTime.tryParse(dateString) ?? DateTime.now(),
     );
   }
